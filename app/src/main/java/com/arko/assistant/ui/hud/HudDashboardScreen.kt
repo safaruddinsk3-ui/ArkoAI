@@ -207,14 +207,16 @@ fun HudDashboardScreen(
         if (!hasApiKey || hudState.errorBanner != null) {
             Spacer(modifier = Modifier.height(8.dp))
             val bannerText = hudState.errorBanner
-                ?: "Add GEMINI_API_KEY in local.properties to connect Gemini Live."
+                ?: "No Gemini API key configured. Tap here to open Permissions and paste your key."
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
                     .background(Color(0x28F87171))
                     .border(1.dp, ArkoColors.CrimsonAlert.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
-                    .clickable { onDismissError() }
+                    .clickable {
+                        if (!hasApiKey) onOpenPermissions() else onDismissError()
+                    }
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)

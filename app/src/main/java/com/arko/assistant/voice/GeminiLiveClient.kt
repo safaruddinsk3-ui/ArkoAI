@@ -28,11 +28,11 @@ class GeminiLiveClient(
 ) {
     companion object {
         private const val TAG = "GeminiLiveClient"
-        private const val SETUP_TIMEOUT_MS = 12_000L
+        private const val SETUP_TIMEOUT_MS = 20_000L
 
         fun defaultOkHttpClient(): OkHttpClient {
             return OkHttpClient.Builder()
-                .connectTimeout(12, TimeUnit.SECONDS)
+                .connectTimeout(15, TimeUnit.SECONDS)
                 .readTimeout(0, TimeUnit.MILLISECONDS)
                 .writeTimeout(15, TimeUnit.SECONDS)
                 .pingInterval(25, TimeUnit.SECONDS)
@@ -70,6 +70,9 @@ class GeminiLiveClient(
     @Volatile
     private var intentionalClose = false
 
+    @Volatile
+    private var lastErrorMessage: String? = null
+
     suspend fun connect(
         apiKey: String = AssistantConfig.geminiApiKey,
         modelId: String = AssistantConfig.defaultLiveModel,
@@ -81,12 +84,13 @@ class GeminiLiveClient(
     ): Result<Unit> {
         if (apiKey.isBlank() && ephemeralToken.isNullOrBlank()) {
             return Result.failure(
-                IllegalStateException("Missing Gemini API key. Paste your key on the Permissions screen or set local.properties.")
+                IllegalStateException("Missing Gemini API key. Paste your key on the Permissions screen.")
             )
         }
 
         disconnect()
         intentionalClose = false
+        lastErrorMessage = null
         _connectionState.value = ConnectionState.CONNECTING
 
         val readySignal = CompletableDeferred<Boolean>()
@@ -136,15 +140,14 @@ class GeminiLiveClient(
 
                 override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                     Log.d(TAG, "WebSocket closed code=$code reason=$reason")
-                    if (!readySignal.isCompleted) {
-                        readySignal.complete(false)
-                    }
                     if (!intentionalClose && code != 1000) {
+                        val detailed = reason.ifBlank { "Live session closed (code $code)" }
+                        lastErrorMessage = detailed
                         _connectionState.value = ConnectionState.ERROR
                         scope.launch {
                             _events.emit(
                                 GeminiLiveServerEvent.ErrorEvent(
-                                    message = reason.ifBlank { "Live session closed (code $code)" },
+                                    message = detailed,
                                     code = code
                                 )
                             )
@@ -152,24 +155,32 @@ class GeminiLiveClient(
                     } else {
                         _connectionState.value = ConnectionState.DISCONNECTED
                     }
-                }
-
-                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                    val msg = t.message ?: response?.message ?: "WebSocket connection failed"
-                    Log.e(TAG, "WebSocket failure: $msg", t)
                     if (!readySignal.isCompleted) {
                         readySignal.complete(false)
                     }
+                }
+
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                    val httpCode = response?.code
+                    val msg = buildString {
+                        if (httpCode != null) append("HTTP $httpCode: ")
+                        append(t.message ?: response?.message ?: "WebSocket connection failed")
+                    }
+                    Log.e(TAG, "WebSocket failure: $msg", t)
                     if (!intentionalClose) {
+                        lastErrorMessage = msg
                         _connectionState.value = ConnectionState.ERROR
                         scope.launch {
                             _events.emit(
                                 GeminiLiveServerEvent.ErrorEvent(
                                     message = msg,
-                                    code = response?.code
+                                    code = httpCode
                                 )
                             )
                         }
+                    }
+                    if (!readySignal.isCompleted) {
+                        readySignal.complete(false)
                     }
                 }
             }
@@ -180,12 +191,16 @@ class GeminiLiveClient(
             _connectionState.value = ConnectionState.READY
             Result.success(Unit)
         } else {
+            val capturedError = lastErrorMessage
             val errorState = _connectionState.value == ConnectionState.ERROR
             disconnect()
             Result.failure(
                 IllegalStateException(
-                    if (errorState) "Gemini Live rejected session configuration."
-                    else "Timed out waiting for Gemini Live setupComplete."
+                    capturedError ?: if (errorState) {
+                        "Gemini Live rejected session configuration."
+                    } else {
+                        "Timed out waiting for Gemini Live setupComplete."
+                    }
                 )
             )
         }
@@ -206,10 +221,11 @@ class GeminiLiveClient(
                     }
                 }
                 is GeminiLiveServerEvent.ErrorEvent -> {
+                    lastErrorMessage = event.message
+                    _connectionState.value = ConnectionState.ERROR
                     if (!readySignal.isCompleted) {
                         readySignal.complete(false)
                     }
-                    _connectionState.value = ConnectionState.ERROR
                 }
                 else -> Unit
             }

@@ -74,28 +74,9 @@ class AudioStreamEngine {
             AudioFormat.ENCODING_PCM_16BIT
         ).coerceAtLeast(FRAME_BYTES_40MS * 4)
 
-        val record = try {
-            AudioRecord.Builder()
-                .setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
-                .setAudioFormat(
-                    AudioFormat.Builder()
-                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .setSampleRate(INPUT_SAMPLE_RATE)
-                        .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
-                        .build()
-                )
-                .setBufferSizeInBytes(minBuf)
-                .build()
-        } catch (t: Throwable) {
-            Log.e(TAG, "Failed to construct AudioRecord", t)
-            return false
-        }
-
-        if (record.state != AudioRecord.STATE_INITIALIZED) {
-            Log.e(TAG, "AudioRecord failed to initialize")
-            record.release()
-            return false
-        }
+        val record = buildAudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, minBuf)
+            ?: buildAudioRecord(MediaRecorder.AudioSource.MIC, minBuf)
+            ?: return false
 
         runCatching {
             if (AcousticEchoCanceler.isAvailable()) {
@@ -140,6 +121,33 @@ class AudioStreamEngine {
         }
     }
 
+    @SuppressLint("MissingPermission")
+    private fun buildAudioRecord(audioSource: Int, minBuf: Int): AudioRecord? {
+        val candidate = try {
+            AudioRecord.Builder()
+                .setAudioSource(audioSource)
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(INPUT_SAMPLE_RATE)
+                        .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
+                        .build()
+                )
+                .setBufferSizeInBytes(minBuf)
+                .build()
+        } catch (t: Throwable) {
+            Log.e(TAG, "Failed to construct AudioRecord for source=$audioSource", t)
+            return null
+        }
+        return if (candidate.state == AudioRecord.STATE_INITIALIZED) {
+            candidate
+        } else {
+            Log.w(TAG, "AudioRecord uninitialized for source=$audioSource")
+            candidate.release()
+            null
+        }
+    }
+
     fun startPlayback() {
         stopPlayback()
 
@@ -149,23 +157,31 @@ class AudioStreamEngine {
             AudioFormat.ENCODING_PCM_16BIT
         ).coerceAtLeast(4096)
 
-        val track = AudioTrack.Builder()
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build()
-            )
-            .setAudioFormat(
-                AudioFormat.Builder()
-                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setSampleRate(OUTPUT_SAMPLE_RATE)
-                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                    .build()
-            )
-            .setBufferSizeInBytes(minBuf * 2)
-            .setTransferMode(AudioTrack.MODE_STREAM)
-            .build()
+        val track = runCatching {
+            AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(OUTPUT_SAMPLE_RATE)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .build()
+                )
+                .setBufferSizeInBytes(minBuf * 2)
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .build()
+        }.getOrNull() ?: return
+
+        if (track.state != AudioTrack.STATE_INITIALIZED) {
+            Log.e(TAG, "AudioTrack failed to initialize")
+            runCatching { track.release() }
+            return
+        }
 
         val channel = Channel<ByteArray>(capacity = Channel.UNLIMITED)
         synchronized(playbackLock) {

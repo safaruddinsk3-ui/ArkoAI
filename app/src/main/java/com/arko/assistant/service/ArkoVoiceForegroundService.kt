@@ -25,6 +25,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.launch
 
 class ArkoVoiceForegroundService : Service() {
@@ -56,6 +57,7 @@ class ArkoVoiceForegroundService : Service() {
     private lateinit var sessionManager: VoiceSessionManager
     private lateinit var overlayController: FloatingOverlayController
     private var stateJob: Job? = null
+    private var connectJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -100,13 +102,17 @@ class ArkoVoiceForegroundService : Service() {
                     buildNotification(AssistantStatus.CONNECTING),
                     fgType
                 )
-                overlayController.show()
+                runCatching { overlayController.show() }
                 observeStatusUpdates()
-                serviceScope.launch {
+                connectJob?.cancel()
+                connectJob = serviceScope.launch {
                     val result = sessionManager.startSession()
                     if (result.isFailure) {
                         overlayController.hide()
-                        ServiceCompat.stopForeground(this@ArkoVoiceForegroundService, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                        ServiceCompat.stopForeground(
+                            this@ArkoVoiceForegroundService,
+                            ServiceCompat.STOP_FOREGROUND_REMOVE
+                        )
                         stopSelf()
                     }
                 }
@@ -118,23 +124,31 @@ class ArkoVoiceForegroundService : Service() {
     private fun observeStatusUpdates() {
         stateJob?.cancel()
         stateJob = serviceScope.launch {
-            sessionManager.hudState.collect { state ->
-                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                nm.notify(NOTIFICATION_ID, buildNotification(state.status))
-                if (state.isSessionActive && PermissionChecker.isOverlayGranted(this@ArkoVoiceForegroundService)) {
-                    overlayController.show()
+            sessionManager.hudState
+                .dropWhile { !it.isSessionActive && it.status != AssistantStatus.CONNECTING }
+                .collect { state ->
+                    val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                    nm.notify(NOTIFICATION_ID, buildNotification(state.status))
+                    if (state.isSessionActive && PermissionChecker.isOverlayGranted(this@ArkoVoiceForegroundService)) {
+                        runCatching { overlayController.show() }
+                    }
+                    if (!state.isSessionActive && state.status != AssistantStatus.CONNECTING) {
+                        overlayController.hide()
+                        ServiceCompat.stopForeground(
+                            this@ArkoVoiceForegroundService,
+                            ServiceCompat.STOP_FOREGROUND_REMOVE
+                        )
+                        stopSelf()
+                    }
                 }
-                if (!state.isSessionActive && state.status != AssistantStatus.CONNECTING) {
-                    overlayController.hide()
-                    ServiceCompat.stopForeground(this@ArkoVoiceForegroundService, ServiceCompat.STOP_FOREGROUND_REMOVE)
-                    stopSelf()
-                }
-            }
         }
     }
 
     private fun stopAndShutdown() {
+        connectJob?.cancel()
+        connectJob = null
         stateJob?.cancel()
+        stateJob = null
         sessionManager.stopSession()
         overlayController.hide()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)

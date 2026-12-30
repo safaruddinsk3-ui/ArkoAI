@@ -99,6 +99,9 @@ private fun ArkoAppRoot(
                 onOpenAccessibilitySettings = {
                     context.startActivity(PermissionChecker.createAccessibilitySettingsIntent())
                 },
+                onOpenAppDetails = {
+                    context.startActivity(PermissionChecker.createAppDetailsSettingsIntent(context))
+                },
                 onRequestNotifications = {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)

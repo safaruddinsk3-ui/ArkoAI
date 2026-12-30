@@ -72,6 +72,18 @@ class MainHudViewModel(application: Application) : AndroidViewModel(application)
 
     fun startSession() {
         refreshPermissions()
+        if (!AssistantConfig.hasApiKey) {
+            sessionManager.reportPreflightError(
+                "Gemini API key missing. Tap Settings (⚙) -> paste your API key and tap Save."
+            )
+            return
+        }
+        if (!_permissions.value.microphoneGranted) {
+            sessionManager.reportPreflightError(
+                "Microphone permission is required to listen. Grant Mic permission and retry."
+            )
+            return
+        }
         ArkoVoiceForegroundService.start(appContext)
     }
 

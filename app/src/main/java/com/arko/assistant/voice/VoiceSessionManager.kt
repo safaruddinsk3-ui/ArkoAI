@@ -81,7 +81,7 @@ class VoiceSessionManager(
             return Result.success(Unit)
         }
         if (!AssistantConfig.hasApiKey) {
-            val errMsg = "Gemini API key missing. Add GEMINI_API_KEY in local.properties and rebuild."
+            val errMsg = "Gemini API key missing. Open Settings (⚙) -> paste your API key & tap Save."
             _hudState.update {
                 it.copy(status = AssistantStatus.ERROR, errorBanner = errMsg, isSessionActive = false)
             }
@@ -185,6 +185,16 @@ class VoiceSessionManager(
         val prompt = pendingInitialPrompt ?: return
         pendingInitialPrompt = null
         dispatchUserText(prompt)
+    }
+
+    fun reportPreflightError(message: String) {
+        _hudState.update {
+            it.copy(
+                status = AssistantStatus.ERROR,
+                errorBanner = message,
+                isSessionActive = false
+            )
+        }
     }
 
     fun clearErrorBanner() {

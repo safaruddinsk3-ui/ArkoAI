@@ -63,12 +63,15 @@ fun PermissionsScreen(
     onRequestMicrophone: () -> Unit,
     onOpenOverlaySettings: () -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
+    onOpenAppDetails: () -> Unit,
     onRequestNotifications: () -> Unit,
     onRefresh: () -> Unit,
     onContinueToHud: () -> Unit
 ) {
     val progress = permissions.grantedCount / 4f
     var keyDraft by remember { mutableStateOf("") }
+    val hasValidKeyOrDraft = hasApiKey || keyDraft.trim().length >= 16
+    val canContinue = permissions.canStartVoiceSession && hasValidKeyOrDraft
 
     Column(
         modifier = Modifier
@@ -194,10 +197,12 @@ fun PermissionsScreen(
                 PermissionCard(
                     icon = Icons.Rounded.AccessibilityNew,
                     title = "Accessibility Service",
-                    subtitle = "Powers Home navigation, screenshots, and hands-free WhatsApp messaging. On Android 13+, tap App Info -> Allow restricted settings if greyed out.",
+                    subtitle = "Powers Home navigation, screenshots, and WhatsApp automation. On Android 13+, tap App Info -> ⋮ -> Allow restricted settings first.",
                     granted = permissions.accessibilityGranted,
                     actionLabel = "Enable Service",
-                    onClick = onOpenAccessibilitySettings
+                    onClick = onOpenAccessibilitySettings,
+                    secondaryActionLabel = "App Info",
+                    onSecondaryClick = onOpenAppDetails
                 )
             }
             item {
@@ -218,8 +223,14 @@ fun PermissionsScreen(
         }
 
         Button(
-            onClick = onContinueToHud,
-            enabled = permissions.canStartVoiceSession,
+            onClick = {
+                if (keyDraft.trim().length >= 16) {
+                    onSaveApiKey(keyDraft)
+                    keyDraft = ""
+                }
+                onContinueToHud()
+            },
+            enabled = canContinue,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 20.dp)
@@ -233,10 +244,10 @@ fun PermissionsScreen(
             )
         ) {
             Text(
-                text = if (permissions.canStartVoiceSession) {
-                    "Launch Arko HUD"
-                } else {
-                    "Grant Microphone to Continue"
+                text = when {
+                    !hasValidKeyOrDraft -> "Paste Gemini API Key Above"
+                    !permissions.canStartVoiceSession -> "Grant Microphone to Continue"
+                    else -> "Launch Arko HUD"
                 },
                 fontWeight = FontWeight.Bold,
                 fontSize = 15.sp
@@ -369,7 +380,9 @@ private fun PermissionCard(
     subtitle: String,
     granted: Boolean,
     actionLabel: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    secondaryActionLabel: String? = null,
+    onSecondaryClick: (() -> Unit)? = null
 ) {
     val borderColor = if (granted) {
         ArkoColors.EmeraldPulse.copy(alpha = 0.5f)
@@ -431,17 +444,36 @@ private fun PermissionCard(
                 modifier = Modifier.size(26.dp)
             )
         } else {
-            OutlinedButton(
-                onClick = onClick,
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
-                    text = actionLabel,
-                    color = ArkoColors.CyanPlasma,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
+                OutlinedButton(
+                    onClick = onClick,
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = actionLabel,
+                        color = ArkoColors.CyanPlasma,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                if (secondaryActionLabel != null && onSecondaryClick != null) {
+                    OutlinedButton(
+                        onClick = onSecondaryClick,
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = secondaryActionLabel,
+                            color = Color(0xFFFDE68A),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
             }
         }
     }
