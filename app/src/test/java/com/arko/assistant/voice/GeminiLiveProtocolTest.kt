@@ -1,6 +1,8 @@
 package com.arko.assistant.voice
 
+import com.arko.assistant.config.AssistantConfig
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Base64
@@ -82,5 +84,19 @@ class GeminiLiveProtocolTest {
         assertEquals("open_maps_directions", toolReq.calls[0].name)
         assertEquals("Dhanmondi", toolReq.calls[0].args["origin"])
         assertEquals("Gulshan", toolReq.calls[0].args["destination"])
+    }
+
+    @Test
+    fun `AQ authorization keys use x-goog-api-key header without duplicate query param`() {
+        val aqKey = "AQ.ExampleAuthKey1234567890"
+        val url = AssistantConfig.buildWebSocketUrl(apiKey = aqKey)
+        val headers = AssistantConfig.buildWebSocketHeaders(apiKey = aqKey)
+        assertEquals(AssistantConfig.WS_API_KEY_ENDPOINT, url)
+        assertFalse(url.contains("?key="))
+        assertEquals(mapOf("x-goog-api-key" to aqKey), headers)
+
+        val aizaKey = "AIzaExampleKey1234567890"
+        assertEquals("${AssistantConfig.WS_API_KEY_ENDPOINT}?key=$aizaKey", AssistantConfig.buildWebSocketUrl(apiKey = aizaKey))
+        assertTrue(AssistantConfig.buildWebSocketHeaders(apiKey = aizaKey).isEmpty())
     }
 }

@@ -56,11 +56,25 @@ object AssistantConfig {
     val hasApiKey: Boolean
         get() = geminiApiKey.isNotBlank()
 
+    fun isAuthorizationKey(apiKey: String): Boolean {
+        return apiKey.trim().startsWith("AQ.")
+    }
+
     fun buildWebSocketUrl(apiKey: String = geminiApiKey, ephemeralToken: String? = null): String {
-        return if (!ephemeralToken.isNullOrBlank()) {
-            "$WS_EPHEMERAL_ENDPOINT?access_token=$ephemeralToken"
+        val cleanKey = apiKey.trim()
+        return when {
+            !ephemeralToken.isNullOrBlank() -> "$WS_EPHEMERAL_ENDPOINT?access_token=${ephemeralToken.trim()}"
+            isAuthorizationKey(cleanKey) -> WS_API_KEY_ENDPOINT
+            else -> "$WS_API_KEY_ENDPOINT?key=$cleanKey"
+        }
+    }
+
+    fun buildWebSocketHeaders(apiKey: String = geminiApiKey, ephemeralToken: String? = null): Map<String, String> {
+        val cleanKey = apiKey.trim()
+        return if (ephemeralToken.isNullOrBlank() && isAuthorizationKey(cleanKey)) {
+            mapOf("x-goog-api-key" to cleanKey)
         } else {
-            "$WS_API_KEY_ENDPOINT?key=$apiKey"
+            emptyMap()
         }
     }
 

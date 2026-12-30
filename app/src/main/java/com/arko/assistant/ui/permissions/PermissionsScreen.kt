@@ -301,7 +301,7 @@ private fun ApiKeySetupCard(
                     text = when {
                         isUsingBuildConfigKey -> "Configured via local.properties / BuildConfig."
                         hasApiKey -> "Saved privately on this device. You can replace it below anytime."
-                        else -> "Paste your Google AI Studio key (AIzaSy...) to activate Gemini Live."
+                        else -> "Paste your Google AI Studio key (AQ.... or AIzaSy...) to activate Gemini Live."
                     },
                     color = if (hasApiKey) ArkoColors.EmeraldPulse else Color(0xFFFDE68A),
                     fontSize = 12.sp
@@ -328,7 +328,7 @@ private fun ApiKeySetupCard(
                     onValueChange = onKeyDraftChange,
                     placeholder = {
                         Text(
-                            text = if (hasApiKey) "Update AIzaSy... key" else "Paste AIzaSy... key",
+                            text = if (hasApiKey) "Update Gemini API key" else "Paste AQ.... or AIzaSy... key",
                             color = ArkoColors.TextMuted,
                             fontSize = 12.sp
                         )

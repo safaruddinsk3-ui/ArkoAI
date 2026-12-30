@@ -81,7 +81,7 @@ class GeminiLiveClient(
     ): Result<Unit> {
         if (apiKey.isBlank() && ephemeralToken.isNullOrBlank()) {
             return Result.failure(
-                IllegalStateException("Missing GEMINI_API_KEY in local.properties")
+                IllegalStateException("Missing Gemini API key. Paste your key on the Permissions screen or set local.properties.")
             )
         }
 
@@ -96,6 +96,10 @@ class GeminiLiveClient(
             apiKey = apiKey,
             ephemeralToken = ephemeralToken
         )
+        val headers = AssistantConfig.buildWebSocketHeaders(
+            apiKey = apiKey,
+            ephemeralToken = ephemeralToken
+        )
         val setupPayload = GeminiLiveProtocol.buildSetupPayload(
             modelId = modelId,
             systemInstruction = AssistantConfig.buildSystemInstruction(languagePreference),
@@ -104,7 +108,11 @@ class GeminiLiveClient(
             resumptionHandle = if (useResumptionHandle) latestResumptionHandle else null
         )
 
-        val request = Request.Builder().url(url).build()
+        val requestBuilder = Request.Builder().url(url)
+        headers.forEach { (name, value) ->
+            requestBuilder.addHeader(name, value)
+        }
+        val request = requestBuilder.build()
         webSocket = okHttpClient.newWebSocket(
             request,
             object : WebSocketListener() {
