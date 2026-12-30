@@ -141,11 +141,11 @@ class FloatingOverlayController(
                     onOpenApp = onOpenApp,
                     onStopSession = onStopSession,
                     onDrag = { dx, dy ->
-                        val activeParams = layoutParams ?: return@FloatingHudPill
+                        val activeParams = this@FloatingOverlayController.layoutParams ?: return@FloatingHudPill
                         activeParams.x += dx.roundToInt()
                         activeParams.y += dy.roundToInt()
                         runCatching {
-                            windowManager.updateViewLayout(this, activeParams)
+                            windowManager.updateViewLayout(this@apply, activeParams)
                         }
                     }
                 )
