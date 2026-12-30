@@ -1,0 +1,3 @@
+-keepattributes *Annotation*
+-keep class com.arko.assistant.voice.** { *; }
+-keep class kotlinx.serialization.** { *; }

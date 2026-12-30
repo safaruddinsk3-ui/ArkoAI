@@ -1,0 +1,11 @@
+## Copy this file to local.properties and fill in your values.
+## NEVER commit local.properties to version control.
+
+# Path to your Android SDK (auto-populated by Android Studio)
+sdk.dir=/opt/android-sdk
+
+# Required: Get an API key from Google AI Studio (https://aistudio.google.com/apikey)
+GEMINI_API_KEY=your_gemini_api_key_here
+
+# Optional: Override default Gemini Live model (default: gemini-live-1)
+# GEMINI_LIVE_MODEL=gemini-live-1

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Arko AI</string>
+    <string name="accessibility_service_label">Arko AI Device Control</string>
+    <string name="accessibility_service_description">Allows Arko AI to perform hands-free voice actions you ask for: returning Home, taking screenshots, and automating messaging apps such as WhatsApp.</string>
+    <string name="fgs_channel_name">Arko Voice Session</string>
+    <string name="fgs_channel_description">Keeps Arko AI listening and responding seamlessly when switching apps.</string>
+    <string name="fgs_action_stop">Stop</string>
+    <string name="fgs_action_open">Open HUD</string>
+</resources>
